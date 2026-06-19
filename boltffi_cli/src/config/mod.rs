@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use boltffi_bindgen::render::python::NamingConvention;
-use boltffi_bindgen::target::Target;
+pub use boltffi_bindgen::target::Target;
 use serde::{Deserialize, Serialize};
 
 use crate::target::{Architecture, CSharpRuntimeIdentifier, JavaHostTarget, Platform, RustTarget};
@@ -18,7 +18,7 @@ pub use symbols::{DebugSymbolsBundle, DebugSymbolsConfig, DebugSymbolsFormat};
 pub use targets::{
     AndroidConfig, AndroidPackConfig, AppleConfig, CSharpConfig, DartConfig, HeaderConfig,
     JavaConfig, KotlinApiStyle, KotlinConfig, KotlinDesktopLoader, KotlinFactoryStyle,
-    KotlinMultiplatformConfig, PythonConfig, SpmConfig, SpmDistribution, SpmLayout, SwiftConfig,
+    KotlinMultiplatformConfig, PythonConfig, RubyConfig, SpmConfig, SpmDistribution, SpmLayout, SwiftConfig,
     TargetsConfig, WasmConfig, WasmNpmTarget, WasmOptimizeLevel, WasmOptimizeOnMissing,
     WasmProfile, XcframeworkConfig,
 };
@@ -36,6 +36,7 @@ pub struct Config {
     #[serde(default)]
     pub targets: TargetsConfig,
 }
+
 
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -703,6 +704,7 @@ impl Config {
             Target::Header => self.is_apple_enabled() || self.is_android_enabled(),
             Target::Dart => self.is_dart_enabled(),
             Target::Python => self.is_python_enabled(),
+            Target::Ruby => self.is_ruby_enabled(),
             Target::CSharp => self.is_csharp_enabled(),
         }
     }
@@ -838,6 +840,26 @@ impl Config {
 
     pub fn python_wheel_interpreters(&self) -> Option<&[String]> {
         self.targets.python.wheel.interpreters.as_deref()
+    }
+
+    pub fn is_ruby_enabled(&self) -> bool {
+        self.targets.ruby.enabled
+    }
+
+    pub fn ruby_output(&self) -> PathBuf {
+        self.targets
+            .ruby
+            .output
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("dist/ruby"))
+    }
+
+    pub fn ruby_ractor_safe(&self) -> bool {
+        self.targets.ruby.ractor_safe
+    }
+
+    pub fn ruby_gem_name(&self) -> Option<String> {
+        self.targets.ruby.gem_name.clone()
     }
 
     pub fn csharp_output(&self) -> PathBuf {

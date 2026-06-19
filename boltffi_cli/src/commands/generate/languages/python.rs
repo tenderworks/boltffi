@@ -3,7 +3,9 @@ use boltffi_bindgen::render::python::{PythonEmitter, PythonLowerError, PythonLow
 use boltffi_bindgen::target::Target;
 
 use crate::cli::{CliError, Result};
-use crate::commands::generate::generator::{GenerateRequest, LanguageGenerator, ScanPointerWidth};
+use crate::commands::generate::generator::{
+    GenerateRequest, LanguageGenerator, ScanPointerWidth, SourceCrate,
+};
 
 pub struct PythonGenerator;
 
@@ -17,7 +19,7 @@ impl PythonGenerator {
         let request = GenerateRequest::new(
             config,
             output_override,
-            crate::commands::generate::generator::SourceCrate::new(source_directory, crate_name),
+            SourceCrate::new(source_directory, crate_name),
         );
 
         Self::generate(&request)

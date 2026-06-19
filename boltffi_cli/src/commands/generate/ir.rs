@@ -71,6 +71,7 @@ fn target_label(target: &GenerateTarget) -> &'static str {
         GenerateTarget::Typescript => "typescript",
         GenerateTarget::Dart => "dart",
         GenerateTarget::Python => "python",
+        GenerateTarget::Ruby => "ruby",
         GenerateTarget::CSharp => "csharp",
         GenerateTarget::All => "all",
     }

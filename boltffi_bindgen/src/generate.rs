@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use boltffi_backend::bridge::c::CBridge;
 use boltffi_backend::bridge::python_cext::PythonCExtBridge;
-use boltffi_backend::core::{BridgeLayer, bridge, host};
+use boltffi_backend::core::{bridge, host, BridgeLayer};
 use boltffi_backend::target::python::PythonCExtHost;
 use boltffi_backend::{GeneratedOutput, Target as BackendTarget};
 use boltffi_binding::{BindingMetadataSurface, Bindings, Surface};
@@ -72,6 +72,7 @@ impl Generation {
             | Target::TypeScript
             | Target::Header
             | Target::Dart
+            | Target::Ruby
             | Target::CSharp => Err(GenerationError::UnsupportedTarget { target }),
         }
     }

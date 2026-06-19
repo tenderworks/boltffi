@@ -5,7 +5,7 @@ use boltffi_bindgen::target::Target;
 
 use crate::cli::{CliError, Result};
 use crate::commands::generate::generator::{
-    GenerateRequest, LanguageGenerator, ScanPointerWidth, bindgen_type_mappings,
+    bindgen_type_mappings, GenerateRequest, LanguageGenerator, ScanPointerWidth,
 };
 
 pub struct SwiftGenerator;

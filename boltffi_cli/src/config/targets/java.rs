@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::DebugSymbolsConfig;
 use crate::config::targets::kotlin::default_android_min_sdk;
+use crate::config::DebugSymbolsConfig;
 use crate::target::JavaHostTarget;
 
 #[derive(Debug, Deserialize, Serialize, Clone, Default)]

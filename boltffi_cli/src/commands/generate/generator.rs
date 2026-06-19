@@ -7,8 +7,8 @@ use crate::config::{
 };
 use boltffi_bindgen::target::Target;
 use boltffi_bindgen::{
-    TypeConversion as BindgenTypeConversion, TypeMapping as BindgenTypeMapping, TypeMappings, ir,
-    scan_crate_with_pointer_width,
+    ir, scan_crate_with_pointer_width, TypeConversion as BindgenTypeConversion,
+    TypeMapping as BindgenTypeMapping, TypeMappings,
 };
 
 #[derive(Debug, Clone)]

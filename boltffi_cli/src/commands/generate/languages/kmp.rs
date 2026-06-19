@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use boltffi_bindgen::KotlinOptions;
 use boltffi_bindgen::render::kmp::{KMPEmitter, KMPOptions};
 use boltffi_bindgen::render::kotlin::{
     FactoryStyle as BindgenFactoryStyle, KotlinApiStyle, KotlinDesktopLoader,
 };
+use boltffi_bindgen::KotlinOptions;
 
 use boltffi_bindgen::target::Target;
 
