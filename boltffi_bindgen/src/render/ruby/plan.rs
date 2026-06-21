@@ -54,6 +54,10 @@ pub struct RubyParam {
     pub ruby_name: String,
     pub c_name: String,
     pub ruby_type: RubyType,
+    /// True for Rust `&mut [u8]` byte-buffer parameters. Ruby lowers these to
+    /// a mutable Ruby String buffer (`rb_str_modify` + `RSTRING_PTR`) for the
+    /// duration of the synchronous native call.
+    pub mutable: bool,
 }
 
 #[derive(Debug, Clone)]

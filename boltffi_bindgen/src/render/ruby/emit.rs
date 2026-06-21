@@ -183,7 +183,7 @@ impl RubyEmitter {
             .iter()
             .map(|p| {
                 let (c_type, rb_to_c, needs_type_check, ruby_type_tag) =
-                    self.c_param_info(&p.ruby_type);
+                    self.c_param_info(&p.ruby_type, p.mutable);
                 RubyNativeParam {
                     ruby_name: p.ruby_name.clone(),
                     c_name: p.c_name.clone(),
@@ -261,7 +261,7 @@ impl RubyEmitter {
         }
     }
 
-    fn c_param_info(&self, ty: &RubyType) -> (String, String, bool, &'static str) {
+    fn c_param_info(&self, ty: &RubyType, mutable: bool) -> (String, String, bool, &'static str) {
         match ty {
             RubyType::Bool => ("int".into(), "bolt_rb_to_ffi_bool".into(), false, ""),
             // Use the exact-width C type for the extern parameter so it matches the
@@ -288,6 +288,12 @@ impl RubyEmitter {
             RubyType::RubyString => (
                 "FfiString".into(),
                 "bolt_rb_to_ffi_string".into(),
+                true,
+                "T_STRING",
+            ),
+            RubyType::Bytes if mutable => (
+                "FfiBytesMut".into(),
+                "bolt_rb_to_ffi_bytes_mut".into(),
                 true,
                 "T_STRING",
             ),
@@ -369,7 +375,7 @@ impl RubyEmitter {
                     .iter()
                     .map(|p| {
                         let (c_type, rb_to_c, needs_type_check, ruby_type_tag) =
-                            self.c_param_info(&p.ruby_type);
+                            self.c_param_info(&p.ruby_type, p.mutable);
                         RubyNativeParam {
                             ruby_name: p.ruby_name.clone(),
                             c_name: p.c_name.clone(),
@@ -402,7 +408,7 @@ impl RubyEmitter {
                     .iter()
                     .map(|p| {
                         let (c_type, rb_to_c, needs_type_check, ruby_type_tag) =
-                            self.c_param_info(&p.ruby_type);
+                            self.c_param_info(&p.ruby_type, p.mutable);
                         RubyNativeParam {
                             ruby_name: p.ruby_name.clone(),
                             c_name: p.c_name.clone(),
@@ -581,5 +587,46 @@ mod tests {
                 .contains("rb_define_module_function(native, \"yield\", boltffi_ruby_yield_, 0);")
         );
         assert!(!native_c.contains("static VALUE rb_yield"));
+    }
+
+    #[test]
+    fn mutable_bytes_params_use_mutable_ruby_string_buffer() {
+        let module = RubyModule {
+            name: "Demo".to_string(),
+            crate_stem: "demo".to_string(),
+            package_version: Some("0.1.0".to_string()),
+            records: vec![],
+            enums: vec![],
+            functions: vec![RubyFunction {
+                ruby_name: "fill".to_string(),
+                c_name: "boltffi_ruby_fill".to_string(),
+                params: vec![RubyParam {
+                    ruby_name: "out".to_string(),
+                    c_name: "boltffi_ruby_out".to_string(),
+                    ruby_type: RubyType::Bytes,
+                    mutable: true,
+                }],
+                return_type: RubyType::Integer {
+                    signed: false,
+                    bits: 32,
+                },
+                native_symbol: "boltffi_fill".to_string(),
+            }],
+            classes: vec![],
+        };
+
+        let package = RubyEmitter::new(false, None, None, None, None).emit(&module);
+        let native_c = package
+            .files
+            .iter()
+            .find(|file| file.relative_path == "ext/demo/_native.c")
+            .expect("native.c emitted")
+            .contents
+            .as_str();
+
+        assert!(native_c.contains("typedef struct { uint8_t *ptr; uintptr_t len; } FfiBytesMut;"));
+        assert!(native_c.contains("extern uint32_t boltffi_fill(FfiBytesMut);"));
+        assert!(native_c.contains("boltffi_fill(bolt_rb_to_ffi_bytes_mut(boltffi_ruby_out))"));
+        assert!(native_c.contains("rb_str_modify(v);"));
     }
 }

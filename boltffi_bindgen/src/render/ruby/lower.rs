@@ -1,7 +1,9 @@
 use super::naming;
 use super::plan::*;
 use crate::ir::abi::CallId;
-use crate::ir::definitions::{ClassDef, ConstructorDef, Receiver, ReturnDef};
+use crate::ir::definitions::{
+    ClassDef, ConstructorDef, ParamDef, ParamPassing, Receiver, ReturnDef,
+};
 use crate::ir::ids::ClassId;
 use crate::ir::types::{PrimitiveType, TypeExpr};
 use crate::ir::{AbiContract, FfiContract};
@@ -125,11 +127,7 @@ impl<'a> RubyLowerer<'a> {
                                     params: ffi_func
                                         .params
                                         .iter()
-                                        .map(|p| RubyParam {
-                                            ruby_name: naming::local_name(p.name.as_str()),
-                                            c_name: naming::c_ident(p.name.as_str()),
-                                            ruby_type: self.lower_type(&p.type_expr),
-                                        })
+                                        .map(|p| self.lower_param(p))
                                         .collect(),
                                     return_type: match &ffi_func.returns {
                                         ReturnDef::Void => RubyType::Void,
@@ -215,11 +213,7 @@ impl<'a> RubyLowerer<'a> {
                 let params = ctor_def
                     .params()
                     .into_iter()
-                    .map(|p| RubyParam {
-                        ruby_name: naming::local_name(p.name.as_str()),
-                        c_name: naming::c_ident(p.name.as_str()),
-                        ruby_type: self.lower_type(&p.type_expr),
-                    })
+                    .map(|p| self.lower_param(p))
                     .collect();
 
                 RubyConstructor {
@@ -288,11 +282,7 @@ impl<'a> RubyLowerer<'a> {
             let params = method_def
                 .params
                 .iter()
-                .map(|p| RubyParam {
-                    ruby_name: naming::local_name(p.name.as_str()),
-                    c_name: naming::c_ident(p.name.as_str()),
-                    ruby_type: self.lower_type(&p.type_expr),
-                })
+                .map(|p| self.lower_param(p))
                 .collect();
 
             methods.push(RubyMethod {
@@ -307,6 +297,15 @@ impl<'a> RubyLowerer<'a> {
             });
         }
         methods
+    }
+
+    fn lower_param(&self, p: &ParamDef) -> RubyParam {
+        RubyParam {
+            ruby_name: naming::local_name(p.name.as_str()),
+            c_name: naming::c_ident(p.name.as_str()),
+            ruby_type: self.lower_type(&p.type_expr),
+            mutable: p.passing == ParamPassing::RefMut && Self::is_bytes(&p.type_expr),
+        }
     }
 
     /// Map a method's return to a supported `RubyReturnKind`, or `None` for
