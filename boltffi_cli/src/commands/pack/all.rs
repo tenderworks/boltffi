@@ -5,9 +5,10 @@ use crate::config::Config;
 use crate::reporter::Reporter;
 
 use super::{
-    PackAllOptions, PackAndroidOptions, PackAppleOptions, PackCSharpOptions, PackDartOptions,
-    PackJavaOptions, PackKmpOptions, PackPythonOptions, PackWasmOptions, pack_android, pack_apple,
-    pack_csharp, pack_dart, pack_java, pack_kmp, pack_python, pack_wasm, prepare_java_packaging,
+    pack_android, pack_apple, pack_csharp, pack_dart, pack_java, pack_kmp, pack_python, pack_ruby,
+    pack_wasm, prepare_java_packaging, PackAllOptions, PackAndroidOptions, PackAppleOptions,
+    PackCSharpOptions, PackDartOptions, PackJavaOptions, PackKmpOptions, PackPythonOptions,
+    PackRubyOptions, PackWasmOptions,
 };
 
 pub(super) fn pack_all(
@@ -121,6 +122,18 @@ pub(super) fn pack_all(
             PackDartOptions {
                 execution: options.execution.clone(),
                 experimental: options.experimental,
+            },
+            reporter,
+        )?;
+        packed_any = true;
+    }
+
+    if config.is_ruby_enabled() {
+        pack_ruby(
+            config,
+            PackRubyOptions {
+                execution: options.execution.clone(),
+                targets: Vec::new(),
             },
             reporter,
         )?;

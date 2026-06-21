@@ -8,13 +8,11 @@ use crate::{
     config::Target,
 };
 
-#[cfg(test)]
 use crate::commands::generate::generator::SourceCrate;
 
 pub struct RubyGenerator;
 
 impl RubyGenerator {
-    #[cfg(test)]
     pub(crate) fn generate_from_source_directory(
         config: &crate::config::Config,
         output_override: Option<std::path::PathBuf>,

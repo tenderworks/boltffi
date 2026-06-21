@@ -20,6 +20,7 @@ pub(crate) struct CargoMetadata {
 pub(crate) struct CargoMetadataPackage {
     pub(crate) id: String,
     pub(crate) name: String,
+    pub(crate) version: String,
     pub(crate) manifest_path: PathBuf,
     pub(crate) targets: Vec<CargoMetadataPackageTarget>,
 }
@@ -305,8 +306,8 @@ mod tests {
     use super::CargoMetadata;
     use crate::{
         cargo::{
-            CargoCrateType,
             fixture::{CargoMetadataFixture, CargoPackageFixture, CargoTargetFixture},
+            CargoCrateType,
         },
         target::RustTarget,
     };

@@ -2,6 +2,7 @@ Gem::Specification.new do |spec|
   spec.name    = "{{ gem_name }}"
   spec.version = "{{ crate_version }}"
   spec.summary = "BoltFFI-generated Ruby bindings for {{ crate_name }}"
+  spec.authors = ["BoltFFI"]
   {% if let Some(desc) = description -%}
   spec.description = {{ desc }}
   {% else -%}

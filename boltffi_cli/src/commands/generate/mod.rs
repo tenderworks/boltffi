@@ -6,7 +6,7 @@ mod languages;
 use std::path::{Path, PathBuf};
 
 use boltffi_bindgen::CHeaderLowerer;
-use generator::{run_generator, GenerateRequest, ScanPointerWidth, SourceCrate};
+use generator::{GenerateRequest, ScanPointerWidth, SourceCrate, run_generator};
 use header::HeaderGenerator;
 use languages::{
     CSharpGenerator, DartGenerator, JavaGenerator, KMPGenerator, KotlinGenerator, PythonGenerator,
@@ -162,6 +162,15 @@ pub fn run_generate_python_with_output_from_source_dir(
     crate_name: &str,
 ) -> Result<()> {
     PythonGenerator::generate_from_source_directory(config, output, source_directory, crate_name)
+}
+
+pub fn run_generate_ruby_with_output_from_source_dir(
+    config: &Config,
+    output: Option<PathBuf>,
+    source_directory: &Path,
+    crate_name: &str,
+) -> Result<()> {
+    RubyGenerator::generate_from_source_directory(config, output, source_directory, crate_name)
 }
 
 pub fn run_generate_csharp_with_output_from_source_dir(
@@ -410,14 +419,18 @@ Email = { type = "java.net.URI", conversion = "url_string" }
         assert!(common.contains("enum class LogLevel(val value: Byte)"));
         assert!(common.contains("expect fun echoBytes"));
         assert!(common.contains("expect fun checkedDivide(a: Int, b: Int): Int"));
-        assert!(common.contains("expect fun resultToString(v: BoltFFIResult<Int, String>): String"));
+        assert!(
+            common.contains("expect fun resultToString(v: BoltFFIResult<Int, String>): String")
+        );
         assert!(common.contains("Unsupported in the initial KMP generator slice"));
         assert!(jvm_actual.contains("actual fun echoBytes"));
         assert!(jvm_actual.contains("actual fun checkedDivide(a: Int, b: Int): Int"));
         assert!(jvm_actual.contains("catch (err: com.boltffi.demo.jvm.MathError)"));
         assert!(jvm_actual.contains("catch (err: com.boltffi.demo.jvm.FfiException)"));
         assert!(jvm_actual.contains("private fun MathError.toBoltFfiJvm()"));
-        assert!(jvm_actual.contains("private fun com.boltffi.demo.jvm.MathError.toBoltFfiCommon()"));
+        assert!(
+            jvm_actual.contains("private fun com.boltffi.demo.jvm.MathError.toBoltFfiCommon()")
+        );
         assert!(jvm_actual.contains("com.boltffi.demo.jvm.echoBytes"));
         assert!(jvm_actual.contains("toBoltFfiJvm"));
         assert_eq!(jvm_actual, android_actual);

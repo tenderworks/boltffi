@@ -15,12 +15,13 @@ pub mod targets;
 pub use cargo::{CargoConfig, PackageConfig};
 pub use experimental::Experimental;
 pub use symbols::{DebugSymbolsBundle, DebugSymbolsConfig, DebugSymbolsFormat};
+pub use targets::ruby::RubyGemPlatform;
 pub use targets::{
     AndroidConfig, AndroidPackConfig, AppleConfig, CSharpConfig, DartConfig, HeaderConfig,
     JavaConfig, KotlinApiStyle, KotlinConfig, KotlinDesktopLoader, KotlinFactoryStyle,
-    KotlinMultiplatformConfig, PythonConfig, RubyConfig, SpmConfig, SpmDistribution, SpmLayout, SwiftConfig,
-    TargetsConfig, WasmConfig, WasmNpmTarget, WasmOptimizeLevel, WasmOptimizeOnMissing,
-    WasmProfile, XcframeworkConfig,
+    KotlinMultiplatformConfig, PythonConfig, RubyConfig, SpmConfig, SpmDistribution, SpmLayout,
+    SwiftConfig, TargetsConfig, WasmConfig, WasmNpmTarget, WasmOptimizeLevel,
+    WasmOptimizeOnMissing, WasmProfile, XcframeworkConfig,
 };
 #[cfg(test)]
 pub use targets::{CSharpNugetConfig, JavaJvmConfig, PythonWheelConfig};
@@ -36,7 +37,6 @@ pub struct Config {
     #[serde(default)]
     pub targets: TargetsConfig,
 }
-
 
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -327,6 +327,42 @@ impl Config {
                 self.targets.csharp.nuget.tags.as_deref(),
                 "targets.csharp.nuget.tags",
             )?;
+        }
+
+        if self.is_ruby_enabled() {
+            if let Some(targets) = self.targets.ruby.gem.targets.as_ref() {
+                if targets.is_empty() {
+                    return Err(ConfigError::Validation(
+                        "targets.ruby.pack.targets must be non-empty when provided".to_string(),
+                    ));
+                }
+
+                let mut seen = HashSet::new();
+                for target in targets {
+                    if !seen.insert(*target) {
+                        return Err(ConfigError::Validation(format!(
+                            "targets.ruby.pack.targets contains duplicate target '{}'",
+                            target.as_str()
+                        )));
+                    }
+                }
+            }
+
+            if let Some(glibc_version) = self.targets.ruby.gem.glibc_version.as_deref() {
+                if glibc_version.trim().is_empty() {
+                    return Err(ConfigError::Validation(
+                        "targets.ruby.pack.glibc_version must not be empty".to_string(),
+                    ));
+                }
+                for c in glibc_version.chars() {
+                    if !c.is_ascii_digit() && c != '.' {
+                        return Err(ConfigError::Validation(format!(
+                            "targets.ruby.pack.glibc_version must be a dotted numeric version, got '{}'",
+                            glibc_version
+                        )));
+                    }
+                }
+            }
         }
 
         Ok(())
@@ -860,6 +896,27 @@ impl Config {
 
     pub fn ruby_gem_name(&self) -> Option<String> {
         self.targets.ruby.gem_name.clone()
+    }
+
+    pub fn ruby_pack_output(&self) -> PathBuf {
+        self.targets
+            .ruby
+            .gem
+            .output
+            .clone()
+            .unwrap_or_else(|| self.ruby_output().join("gems"))
+    }
+
+    pub fn ruby_pack_targets(&self) -> Option<&[RubyGemPlatform]> {
+        self.targets.ruby.gem.targets.as_deref()
+    }
+
+    pub fn ruby_pack_glibc_version(&self) -> Option<&str> {
+        self.targets.ruby.gem.glibc_version.as_deref()
+    }
+
+    pub fn ruby_pack_cargo_zigbuild(&self) -> Option<&str> {
+        self.targets.ruby.gem.cargo_zigbuild.as_deref()
     }
 
     pub fn csharp_output(&self) -> PathBuf {
@@ -2580,6 +2637,122 @@ runtime_identifiers = ["linux-x64", "linux-x64"]
             parsed.validate(),
             Err(ConfigError::Validation(message))
                 if message.contains("targets.csharp.runtime_identifiers contains duplicate runtime identifier")
+        ));
+    }
+
+    #[test]
+    fn ruby_configuration_defaults_and_validation() {
+        let parsed = parse_config(
+            r#"
+[package]
+name = "my-lib"
+
+[targets.ruby]
+enabled = true
+"#,
+        );
+        assert!(parsed.validate().is_ok());
+        assert_eq!(parsed.ruby_pack_output(), PathBuf::from("dist/ruby/gems"));
+        assert_eq!(parsed.ruby_pack_targets(), None);
+        assert_eq!(parsed.ruby_pack_glibc_version(), None);
+    }
+
+    #[test]
+    fn ruby_configuration_with_pack_table() {
+        let parsed = parse_config(
+            r#"
+[package]
+name = "my-lib"
+
+[targets.ruby]
+enabled = true
+
+[targets.ruby.pack]
+output = "dist/ruby/custom_gems"
+targets = ["current", "arm64-darwin"]
+glibc_version = "2.17"
+cargo_zigbuild = "cargo zigbuild"
+"#,
+        );
+        assert!(parsed.validate().is_ok());
+        assert_eq!(
+            parsed.ruby_pack_output(),
+            PathBuf::from("dist/ruby/custom_gems")
+        );
+        assert_eq!(
+            parsed.ruby_pack_targets(),
+            Some([RubyGemPlatform::Current, RubyGemPlatform::Arm64Darwin].as_slice())
+        );
+        assert_eq!(parsed.ruby_pack_glibc_version(), Some("2.17"));
+        assert_eq!(parsed.ruby_pack_cargo_zigbuild(), Some("cargo zigbuild"));
+    }
+
+    #[test]
+    fn rejects_empty_ruby_pack_targets() {
+        let parsed: Config = toml::from_str(
+            r#"
+[package]
+name = "my-lib"
+
+[targets.ruby]
+enabled = true
+
+[targets.ruby.pack]
+targets = []
+"#,
+        )
+        .expect("toml parse failed");
+
+        assert!(matches!(
+            parsed.validate(),
+            Err(ConfigError::Validation(message))
+                if message.contains("targets.ruby.pack.targets must be non-empty")
+        ));
+    }
+
+    #[test]
+    fn rejects_duplicate_ruby_pack_targets() {
+        let parsed: Config = toml::from_str(
+            r#"
+[package]
+name = "my-lib"
+
+[targets.ruby]
+enabled = true
+
+[targets.ruby.pack]
+targets = ["current", "current"]
+"#,
+        )
+        .expect("toml parse failed");
+
+        assert!(matches!(
+            parsed.validate(),
+            Err(ConfigError::Validation(message))
+                if message.contains("targets.ruby.pack.targets contains duplicate target")
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_ruby_glibc_version() {
+        let parsed: Config = toml::from_str(
+            r#"
+[package]
+name = "my-lib"
+
+[targets.ruby]
+enabled = true
+
+[targets.ruby.pack]
+glibc_version = "2.17; rm -rf /"
+"#,
+        )
+        .expect("toml parse failed");
+
+        assert!(matches!(
+            parsed.validate(),
+            Err(ConfigError::Validation(message))
+                if message.contains("targets.ruby.pack.glibc_version must be a dotted numeric version")
         ));
     }
 }
