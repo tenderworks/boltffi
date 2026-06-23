@@ -120,7 +120,23 @@ impl<'a> RubyLowerer<'a> {
                                     .all(|p| Self::is_supported_param(&p.type_expr))
                                     && Self::is_supported_function_return(&ffi_func.returns)
                             })
-                            .map(|ffi_func| {
+                            // A `&mut [u8]` parameter opts the callable into the
+                            // output-buffer convention; reject (skip) it if the
+                            // signature doesn't satisfy that convention rather
+                            // than emit glue that can't set the written length.
+                            .and_then(|ffi_func| {
+                                match Self::out_len_decision(&ffi_func.params, &ffi_func.returns) {
+                                    Ok(out_len) => Some((ffi_func, out_len)),
+                                    Err(reason) => {
+                                        eprintln!(
+                                            "warning: skipping `{}` in the Ruby bindings: {reason}",
+                                            ffi_func.id.as_str(),
+                                        );
+                                        None
+                                    }
+                                }
+                            })
+                            .map(|(ffi_func, out_len)| {
                                 RubyFunction {
                                     ruby_name: naming::method_name(ffi_func.id.as_str()),
                                     c_name: naming::c_ident(ffi_func.id.as_str()),
@@ -139,6 +155,7 @@ impl<'a> RubyLowerer<'a> {
                                     },
                                     native_symbol: function_ffi_name(ffi_func.id.as_str())
                                         .to_string(),
+                                    out_len,
                                 }
                             })
                     }
@@ -186,6 +203,22 @@ impl<'a> RubyLowerer<'a> {
                     .params()
                     .iter()
                     .all(|p| Self::is_supported_param(&p.type_expr))
+            })
+            // A constructor returns a handle, never an integer, so it can never
+            // satisfy the output-buffer convention — drop any constructor with a
+            // `&mut [u8]` parameter rather than emit glue that loses the length.
+            .filter(|ctor_def| {
+                match Self::out_len_decision(ctor_def.params(), &ReturnDef::Void) {
+                    Ok(_) => true,
+                    Err(reason) => {
+                        eprintln!(
+                            "warning: skipping constructor `{}::{}` in the Ruby bindings: {reason}",
+                            class_id.as_str(),
+                            ctor_def.name().map(|n| n.as_str()).unwrap_or("new"),
+                        );
+                        false
+                    }
+                }
             })
             .map(|ctor_def| {
                 let ruby_name = match ctor_def {
@@ -269,6 +302,21 @@ impl<'a> RubyLowerer<'a> {
                 continue;
             };
 
+            // Output-buffer convention: a `&mut [u8]` param requires exactly one
+            // such param and a primitive-integer return. Skip (don't emit) a
+            // method that takes the buffer but can't report the written length.
+            let out_len = match Self::out_len_decision(&method_def.params, &method_def.returns) {
+                Ok(out_len) => out_len,
+                Err(reason) => {
+                    eprintln!(
+                        "warning: skipping `{}::{}` in the Ruby bindings: {reason}",
+                        class_id.as_str(),
+                        method_def.id.as_str(),
+                    );
+                    continue;
+                }
+            };
+
             let ruby_name = naming::method_name(method_def.id.as_str());
             let c_name = naming::c_ident(method_def.id.as_str());
             let ffi_sym = method_ffi_name(class_id.as_str(), method_def.id.as_str()).to_string();
@@ -294,6 +342,7 @@ impl<'a> RubyLowerer<'a> {
                 consumes_self,
                 is_fallible,
                 is_static,
+                out_len,
             });
         }
         methods
@@ -304,7 +353,7 @@ impl<'a> RubyLowerer<'a> {
             ruby_name: naming::local_name(p.name.as_str()),
             c_name: naming::c_ident(p.name.as_str()),
             ruby_type: self.lower_type(&p.type_expr),
-            mutable: p.passing == ParamPassing::RefMut && Self::is_bytes(&p.type_expr),
+            mutable: Self::is_mut_bytes(p),
         }
     }
 
@@ -344,6 +393,43 @@ impl<'a> RubyLowerer<'a> {
             TypeExpr::Vec(inner)
                 if matches!(inner.as_ref(), TypeExpr::Primitive(PrimitiveType::U8))
         )
+    }
+
+    /// A `&mut [u8]` parameter — an output buffer the caller allocates (as a
+    /// Ruby String) and Rust writes into in place.
+    fn is_mut_bytes(p: &ParamDef) -> bool {
+        p.passing == ParamPassing::RefMut && Self::is_bytes(&p.type_expr)
+    }
+
+    /// True when the return is a primitive integer (the written-length channel
+    /// the output-buffer convention reports back). Excludes bool and floats.
+    fn returns_integer(returns: &ReturnDef) -> bool {
+        matches!(returns, ReturnDef::Value(TypeExpr::Primitive(p)) if p.is_integer())
+    }
+
+    /// Decide whether a callable participates in the output-buffer convention.
+    ///
+    /// * no `&mut [u8]` param            → `Ok(false)` (ordinary callable),
+    /// * exactly one + integer return    → `Ok(true)`  (capacity-sized buffer,
+    ///   `rb_str_set_len` to the returned written length after the call),
+    /// * exactly one + non-integer return, or more than one → `Err(reason)`.
+    ///
+    /// An `Err` means the signature takes an output buffer but can't report how
+    /// many bytes were written, so the caller skips emitting it (mirroring how
+    /// other unmarshalable shapes are dropped) rather than generate glue that
+    /// silently leaves the Ruby String at the wrong length.
+    fn out_len_decision<'p>(
+        params: impl IntoIterator<Item = &'p ParamDef>,
+        returns: &ReturnDef,
+    ) -> Result<bool, String> {
+        match params.into_iter().filter(|p| Self::is_mut_bytes(p)).count() {
+            0 => Ok(false),
+            1 if Self::returns_integer(returns) => Ok(true),
+            1 => Err("its `&mut [u8]` output buffer requires a primitive-integer \
+                      return (the written length)"
+                .to_string()),
+            _ => Err("only one `&mut [u8]` output-buffer parameter is supported".to_string()),
+        }
     }
 
     /// Param shapes the Ruby glue can marshal today: scalars, bool, enums,

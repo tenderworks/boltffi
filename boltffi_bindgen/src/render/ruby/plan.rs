@@ -47,6 +47,12 @@ pub struct RubyFunction {
     pub params: Vec<RubyParam>,
     pub return_type: RubyType,
     pub native_symbol: String,
+    /// True when this function follows the output-buffer convention: it has
+    /// exactly one `&mut [u8]` parameter and returns a primitive integer (the
+    /// written length). The glue sizes that param's slice from the Ruby
+    /// String's *capacity* and calls `rb_str_set_len` with the return value
+    /// after the call. See [`RubyParam::mutable`].
+    pub out_len: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -55,8 +61,12 @@ pub struct RubyParam {
     pub c_name: String,
     pub ruby_type: RubyType,
     /// True for Rust `&mut [u8]` byte-buffer parameters. Ruby lowers these to
-    /// a mutable Ruby String buffer (`rb_str_modify` + `RSTRING_PTR`) for the
-    /// duration of the synchronous native call.
+    /// a mutable Ruby String output buffer: `rb_str_modify` + `RSTRING_PTR`,
+    /// sized from the String's *capacity* (`rb_str_capacity`) so the caller can
+    /// pass `String.new(capacity:)`. The enclosing callable is subject to the
+    /// output-buffer convention (one such param, integer return); after the
+    /// call the glue truncates the String to the returned written length with
+    /// `rb_str_set_len`. See [`RubyFunction::out_len`].
     pub mutable: bool,
 }
 
@@ -108,6 +118,9 @@ pub struct RubyMethod {
     pub consumes_self: bool,    // by-value receiver → invalidate handle after call
     pub is_fallible: bool,
     pub is_static: bool, // `Receiver::Static` (no `self`) → bound as a singleton method
+    /// Output-buffer convention: one `&mut [u8]` param + integer return. See
+    /// [`RubyFunction::out_len`].
+    pub out_len: bool,
 }
 
 #[derive(Debug, Clone)]

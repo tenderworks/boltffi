@@ -66,6 +66,12 @@ pub struct RubyNativeFunction {
     pub returns_bytes: bool, // template uses rb_str_new (ASCII-8BIT)
     pub params: Vec<RubyNativeParam>,
     pub param_count: usize, // passed to rb_define_module_function arity arg
+    /// Output-buffer convention (one `&mut [u8]` param + integer return): after
+    /// the call, truncate the buffer String to the returned written length.
+    pub out_len: bool,
+    /// C VALUE name of the `&mut [u8]` output-buffer param to `rb_str_set_len`
+    /// when `out_len` is set; empty otherwise.
+    pub out_len_param: String,
 }
 
 #[derive(Debug, Clone)]
@@ -133,4 +139,10 @@ pub struct RubyNativeMethod {
     pub scalar_c_to_rb: String,            // used if returns_scalar is true
     pub returns_scalar: bool,
     pub scalar_c_type: String, // c_type for scalar return
+    /// Output-buffer convention (one `&mut [u8]` param + integer return): after
+    /// the call, truncate the buffer String to the returned written length.
+    pub out_len: bool,
+    /// C VALUE name of the `&mut [u8]` output-buffer param to `rb_str_set_len`
+    /// when `out_len` is set; empty otherwise.
+    pub out_len_param: String,
 }

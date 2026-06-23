@@ -18,9 +18,14 @@ static inline FfiString bolt_rb_to_ffi_string(VALUE v) {
 static inline FfiBytes bolt_rb_to_ffi_bytes(VALUE v) {
     FfiBytes b; b.ptr = (const uint8_t*)RSTRING_PTR(v); b.len = (uintptr_t)RSTRING_LEN(v); return b;
 }
+// Output buffer: hand Rust a slice spanning the String's full *capacity* (not
+// its current length), so a caller can pass an empty `String.new(capacity: n)`
+// and have Rust write into the reserved space. The caller then truncates the
+// String to the written length via rb_str_set_len (emitted after the call for
+// functions/methods that return that length — the output-buffer convention).
 static inline FfiBytesMut bolt_rb_to_ffi_bytes_mut(VALUE v) {
     rb_str_modify(v);
-    FfiBytesMut b; b.ptr = (uint8_t*)RSTRING_PTR(v); b.len = (uintptr_t)RSTRING_LEN(v); return b;
+    FfiBytesMut b; b.ptr = (uint8_t*)RSTRING_PTR(v); b.len = (uintptr_t)rb_str_capacity(v); return b;
 }
 
 static inline int bolt_rb_to_ffi_bool(VALUE v) {
@@ -111,7 +116,10 @@ static VALUE {{ class.type_ident }}_ctor_{{ ctor.c_name }}(VALUE klass{% for p i
 {% if method.consumes_self %}    RTYPEDDATA_DATA(self) = NULL;{% endif %}
     return Qnil;
 {% endif %}{% if method.returns_scalar %}    {{ method.scalar_c_type }} _ffi_ret = {{ method.ffi_sym }}({{ method.ffi_call_args }});
-{% if method.consumes_self %}    RTYPEDDATA_DATA(self) = NULL;{% endif %}
+{% if method.out_len %}    // Output-buffer convention: truncate the buffer String to the written
+    // length, guarding against an out-of-range error sentinel (e.g. u32::MAX).
+    if ((uintptr_t)_ffi_ret <= rb_str_capacity({{ method.out_len_param }})) rb_str_set_len({{ method.out_len_param }}, (long)_ffi_ret);
+{% endif %}{% if method.consumes_self %}    RTYPEDDATA_DATA(self) = NULL;{% endif %}
     return {{ method.scalar_c_to_rb }};
 {% endif %}{% if method.returns_handle %}    {{ class.c_struct_name }}* _ffi_ret = {{ method.ffi_sym }}({{ method.ffi_call_args }});
 {% if method.consumes_self %}    RTYPEDDATA_DATA(self) = NULL;{% endif %}{% if method.is_fallible %}    if (_ffi_ret == NULL) {
@@ -144,7 +152,11 @@ static VALUE {{ class.type_ident }}_ctor_{{ ctor.c_name }}(VALUE klass{% for p i
 {% endif %}{% endfor %}{% if func.returns_void %}    {{ func.sym }}({% for p in func.params %}{{ p.rb_to_c }}({{ p.c_name }}){% if !loop.last %}, {% endif %}{% endfor %});
     return Qnil;
 {% else %}    {{ func.c_return_type }} _ffi_ret = {{ func.sym }}({% for p in func.params %}{{ p.rb_to_c }}({{ p.c_name }}){% if !loop.last %}, {% endif %}{% endfor %});
-{% if func.returns_utf8_string %}    { uint32_t _wire_len = 0;
+{% if func.out_len %}    // Output-buffer convention: _ffi_ret is the written length. Truncate the
+    // buffer String to it, guarding against an out-of-range error sentinel
+    // (e.g. u32::MAX) that must not be passed to rb_str_set_len.
+    if ((uintptr_t)_ffi_ret <= rb_str_capacity({{ func.out_len_param }})) rb_str_set_len({{ func.out_len_param }}, (long)_ffi_ret);
+{% endif %}{% if func.returns_utf8_string %}    { uint32_t _wire_len = 0;
       memcpy(&_wire_len, _ffi_ret.ptr, sizeof(uint32_t));
       VALUE _rb_ret = rb_utf8_str_new((const char*)(_ffi_ret.ptr + sizeof(uint32_t)), (long)_wire_len);
       RB_ENC_CODERANGE_SET(_rb_ret, ENC_CODERANGE_VALID);

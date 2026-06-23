@@ -206,7 +206,23 @@ impl RubyEmitter {
             returns_bytes,
             params,
             param_count,
+            out_len: f.out_len,
+            out_len_param: Self::out_len_param(f.out_len, &f.params),
         }
+    }
+
+    /// C VALUE name of the single `&mut [u8]` output-buffer parameter, used to
+    /// `rb_str_set_len` it to the written length after the call. Empty unless
+    /// the callable follows the output-buffer convention (`out_len`).
+    fn out_len_param(out_len: bool, params: &[RubyParam]) -> String {
+        if !out_len {
+            return String::new();
+        }
+        params
+            .iter()
+            .find(|p| p.mutable)
+            .map(|p| p.c_name.clone())
+            .unwrap_or_default()
     }
 
     fn c_return_info(&self, ty: &RubyType) -> (String, String, bool, bool) {
@@ -526,6 +542,8 @@ impl RubyEmitter {
                     scalar_c_to_rb,
                     returns_scalar,
                     scalar_c_type,
+                    out_len: method.out_len,
+                    out_len_param: Self::out_len_param(method.out_len, &method.params),
                 }
             })
             .collect();
@@ -568,6 +586,7 @@ mod tests {
                 params: vec![],
                 return_type: RubyType::Void,
                 native_symbol: "boltffi_yield".to_string(),
+                out_len: false,
             }],
             classes: vec![],
         };
@@ -611,6 +630,7 @@ mod tests {
                     bits: 32,
                 },
                 native_symbol: "boltffi_fill".to_string(),
+                out_len: true,
             }],
             classes: vec![],
         };
@@ -628,5 +648,13 @@ mod tests {
         assert!(native_c.contains("extern uint32_t boltffi_fill(FfiBytesMut);"));
         assert!(native_c.contains("boltffi_fill(bolt_rb_to_ffi_bytes_mut(boltffi_ruby_out))"));
         assert!(native_c.contains("rb_str_modify(v);"));
+        // Output-buffer convention: the mutable-bytes slice is sized from the
+        // String's capacity, and after the call the String is truncated to the
+        // returned written length (guarded against the error sentinel).
+        assert!(native_c.contains("b.len = (uintptr_t)rb_str_capacity(v);"));
+        assert!(native_c.contains(
+            "if ((uintptr_t)_ffi_ret <= rb_str_capacity(boltffi_ruby_out)) \
+             rb_str_set_len(boltffi_ruby_out, (long)_ffi_ret);"
+        ));
     }
 }
