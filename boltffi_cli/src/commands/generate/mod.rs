@@ -570,6 +570,18 @@ enabled = true
             native_contents.contains("extern "),
             "native.c must declare Rust symbols extern for static linking"
         );
+        // The fast output-buffer allocator (a C-level String.new(capacity:)) is
+        // emitted unconditionally and registered on the Native module, so callers
+        // can size output-buffer-convention params without the keyword-arg cost.
+        assert!(
+            native_contents.contains("rb_str_buf_new(NUM2LONG(capacity))"),
+            "native.c must define the bolt_rb_alloc_output_buffer helper"
+        );
+        assert!(
+            native_contents
+                .contains("rb_define_module_function(native, \"alloc_output_buffer\""),
+            "native.c must register Native.alloc_output_buffer"
+        );
         // Ractor-safety is opt-in: with the default config it must NOT be declared.
         assert!(
             !native_contents.contains("rb_ext_ractor_safe"),
